@@ -270,13 +270,19 @@
             background: #ffffff;
             border-radius: 18px 18px 0 0;
             box-shadow: 0 -6px 24px rgba(0,0,0,0.3);
-            transform: translateY(105%);
-            transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+            /* Da chiusa esce del tutto dallo schermo, qualunque sia l'altezza */
+            transform: translateY(calc(100% + 48px));
+            visibility: hidden;
+            transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.32s;
             max-height: 72vh;
             display: flex;
             flex-direction: column;
         }
-        .bottom-sheet.open { transform: translateY(0); }
+        .bottom-sheet.open {
+            transform: translateY(0);
+            visibility: visible;
+            transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s;
+        }
 
         @media (min-width: 768px) {
             .bottom-sheet {
@@ -421,7 +427,90 @@
             color: #475569;
         }
 
-        .leaflet-top.leaflet-left { top: 102px; }
+        .leaflet-top.leaflet-left {
+            top: 102px;
+            transition: opacity 0.2s;
+        }
+
+        /* Controllo zoom */
+        .leaflet-control-zoom.leaflet-bar {
+            border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            background: rgba(15, 23, 42, 0.88);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+        }
+        .leaflet-control-zoom.leaflet-bar a {
+            width: 34px;
+            height: 34px;
+            line-height: 32px;
+            font-size: 18px;
+            font-weight: 600;
+            background: transparent;
+            color: #ffffff;
+            border-bottom-color: rgba(255,255,255,0.15);
+        }
+        .leaflet-control-zoom.leaflet-bar a:hover,
+        .leaflet-control-zoom.leaflet-bar a:focus-visible {
+            background: #0B4987;
+            color: #ffffff;
+        }
+        .leaflet-control-zoom.leaflet-bar a.leaflet-disabled {
+            background: transparent;
+            color: rgba(255,255,255,0.35);
+        }
+        /* Zoom in basso a destra; sotto ci sono la scala e il badge Netlify */
+        .leaflet-bottom.leaflet-right .leaflet-control-zoom {
+            margin-right: 20px;
+            margin-bottom: 104px;
+        }
+
+        /* Scala grafica (posizionata via JS) */
+        .scale-bar {
+            position: fixed;
+            z-index: 1000;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 7px 12px;
+            background: rgba(15, 23, 42, 0.88);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            color: #ffffff;
+            font-size: 12px;
+            font-weight: 600;
+            pointer-events: none;
+            transition: opacity 0.2s;
+        }
+        .scale-track {
+            position: relative;
+            height: 10px;
+            border-bottom: 2px solid #ffffff;
+            transition: width 0.15s;
+        }
+        .scale-track span {
+            position: absolute;
+            bottom: -2px;
+            width: 2px;
+            height: 6px;
+            background: #ffffff;
+        }
+        .scale-track span:first-child,
+        .scale-track span:last-child { height: 12px; }
+        .scale-track span:nth-child(1) { left: 0; }
+        .scale-track span:nth-child(2) { left: calc(25% - 1px); }
+        .scale-track span:nth-child(3) { left: calc(50% - 1px); }
+        .scale-track span:nth-child(4) { left: calc(75% - 1px); }
+        .scale-track span:nth-child(5) { right: 0; }
+        .scale-label {
+            white-space: nowrap;
+            font-variant-numeric: tabular-nums;
+        }
         /* Finestra modale Sezione Geologica */
         .section-modal {
             position: fixed;
@@ -482,11 +571,37 @@
             .leaflet-top.leaflet-left {
                 top: 144px;
             }
-            .start-tour-btn {
-                bottom: 76px;
+            /* Zoom e scala in basso a destra come su PC, più vicini al bordo.
+               Il badge Netlify qui è alto ~36 px a 20 px dal fondo; "Esplora gli stop" sta appena
+               sopra (64 px dal fondo) e il gruppo zoom + scala sopra di lui. */
+            .leaflet-bottom.leaflet-right .leaflet-control-zoom {
+                margin-right: 10px;
+                margin-bottom: 136px;
             }
+            /* Zoom e scala nascosti con la scheda aperta */
+            body.sheet-open .leaflet-control-zoom,
+            body.sheet-open .scale-bar {
+                opacity: 0;
+                pointer-events: none;
+            }
+            /* "Esplora gli stop" al centro, appena sopra il badge Netlify */
+            .start-tour-btn {
+                bottom: 64px;
+            }
+            /* Scheda sospesa sopra il badge Netlify, alta al massimo il 55% dello schermo:
+               sopra resta una fascia di mappa per vedere il punto selezionato */
+            .bottom-sheet {
+                left: 8px;
+                right: 8px;
+                bottom: 64px;
+                border-radius: 18px;
+                max-height: 55vh;
+                box-shadow: 0 6px 24px rgba(0,0,0,0.35);
+                transform: translateY(calc(100% + 130px));
+            }
+            .bottom-sheet.open { transform: translateY(0); }
             .sheet-footer {
-                padding-bottom: 68px;
+                border-radius: 0 0 18px 18px;
             }
         }
         /* Galleria scorrevole per più foto */
@@ -516,6 +631,12 @@
 
     <div id="map"></div>
 
+    <!-- Scala grafica -->
+    <div class="scale-bar" id="scaleBar" aria-hidden="true">
+        <div class="scale-track"><span></span><span></span><span></span><span></span><span></span></div>
+        <div class="scale-label"></div>
+    </div>
+
     <!-- Barra superiore -->
     <div class="top-bar">
         <div class="header-row">
@@ -523,7 +644,7 @@
             <div class="action-group">
                 <button class="btn-top" id="toggleGeoBtn">Carta Geologica</button>
                 <button class="btn-top" id="openSectionBtn">Sezione</button>
-                <a href="3d/index.html" class="btn-top primary">Vista 3D</a>
+                <a href="3d/index.html" class="btn-top primary" id="link3D">Vista 3D</a>
             </div>
         </div>
         <div class="filter-row" id="filterRow">
@@ -612,8 +733,75 @@
             zoom: 11,
             minZoom: 10,
             maxZoom: 19,
-            zoomControl: true
+            zoomControl: false
         });
+
+        // Zoom in basso a destra (aggiunto dopo l'attribuzione, così Leaflet lo mette sopra di essa)
+        L.control.zoom({ position: 'bottomright' }).addTo(map);
+        const desktopQuery = window.matchMedia('(min-width: 768px)');
+        desktopQuery.addEventListener('change', () => { updateScaleBar(); placeScaleBar(); });
+
+        // Scala grafica: distanza geodetica reale al centro della mappa
+        // (formula inversa di Vincenty sull'ellissoide WGS84)
+        function geodesicDistance(p1, p2) {
+            const a = 6378137, f = 1 / 298.257223563, b = a * (1 - f), r = Math.PI / 180;
+            const L = (p2.lon - p1.lon) * r;
+            const U1 = Math.atan((1 - f) * Math.tan(p1.lat * r)), U2 = Math.atan((1 - f) * Math.tan(p2.lat * r));
+            const sinU1 = Math.sin(U1), cosU1 = Math.cos(U1), sinU2 = Math.sin(U2), cosU2 = Math.cos(U2);
+            let lambda = L, lambdaP, iter = 200;
+            let sinSigma, cosSigma, sigma, sinAlpha, cosSqAlpha, cos2SigmaM, C;
+            do {
+                const sinL = Math.sin(lambda), cosL = Math.cos(lambda);
+                sinSigma = Math.sqrt(Math.pow(cosU2 * sinL, 2) + Math.pow(cosU1 * sinU2 - sinU1 * cosU2 * cosL, 2));
+                if (sinSigma === 0) return 0;
+                cosSigma = sinU1 * sinU2 + cosU1 * cosU2 * cosL;
+                sigma = Math.atan2(sinSigma, cosSigma);
+                sinAlpha = cosU1 * cosU2 * sinL / sinSigma;
+                cosSqAlpha = 1 - sinAlpha * sinAlpha;
+                cos2SigmaM = cosSqAlpha !== 0 ? cosSigma - 2 * sinU1 * sinU2 / cosSqAlpha : 0;
+                C = f / 16 * cosSqAlpha * (4 + f * (4 - 3 * cosSqAlpha));
+                lambdaP = lambda;
+                lambda = L + (1 - C) * f * sinAlpha *
+                    (sigma + C * sinSigma * (cos2SigmaM + C * cosSigma * (-1 + 2 * cos2SigmaM * cos2SigmaM)));
+            } while (Math.abs(lambda - lambdaP) > 1e-12 && --iter > 0);
+            const uSq = cosSqAlpha * (a * a - b * b) / (b * b);
+            const A = 1 + uSq / 16384 * (4096 + uSq * (-768 + uSq * (320 - 175 * uSq)));
+            const B = uSq / 1024 * (256 + uSq * (-128 + uSq * (74 - 47 * uSq)));
+            const dSigma = B * sinSigma * (cos2SigmaM + B / 4 * (cosSigma * (-1 + 2 * cos2SigmaM * cos2SigmaM) -
+                B / 6 * cos2SigmaM * (-3 + 4 * sinSigma * sinSigma) * (-3 + 4 * cos2SigmaM * cos2SigmaM)));
+            return b * A * (sigma - dSigma);
+        }
+
+        // Lunghezza "tonda" (1, 2, 5 × 10^n) che sta nella larghezza massima; m fino a 999, poi km
+        function setScaleBar(el, metersPerPixel, maxPx) {
+            const maxMeters = metersPerPixel * maxPx;
+            const pow = Math.pow(10, Math.floor(Math.log10(maxMeters)));
+            const nice = [5, 2, 1].map(k => k * pow).find(v => v <= maxMeters) || pow;
+            el.querySelector('.scale-track').style.width = Math.round(nice / metersPerPixel) + 'px';
+            el.querySelector('.scale-label').textContent = nice >= 1000 ? (nice / 1000) + ' km' : nice + ' m';
+        }
+
+        const scaleBar = document.getElementById('scaleBar');
+        function updateScaleBar() {
+            const size = map.getSize(), half = 50;
+            const p1 = map.containerPointToLatLng([size.x / 2 - half, size.y / 2]);
+            const p2 = map.containerPointToLatLng([size.x / 2 + half, size.y / 2]);
+            const mPerPx = geodesicDistance({ lat: p1.lat, lon: p1.lng }, { lat: p2.lat, lon: p2.lng }) / (2 * half);
+            setScaleBar(scaleBar, mPerPx, desktopQuery.matches ? 120 : 90);
+        }
+        // Sotto lo zoom, allineata al suo bordo destro (PC e smartphone)
+        function placeScaleBar() {
+            const z = document.querySelector('.leaflet-control-zoom').getBoundingClientRect();
+            Object.assign(scaleBar.style, {
+                left: 'auto', bottom: 'auto',
+                right: (window.innerWidth - z.right) + 'px',
+                top: (z.bottom + 8) + 'px'
+            });
+        }
+        map.on('zoomend moveend resize', () => { updateScaleBar(); placeScaleBar(); });
+        window.addEventListener('resize', () => { updateScaleBar(); placeScaleBar(); });
+        updateScaleBar();
+        placeScaleBar();
 
         // Sfondo Google Satellite
         L.tileLayer('https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', {
@@ -749,14 +937,40 @@
             document.getElementById('nextBtn').disabled = (idx === filteredFeatures.length - 1);
 
             bottomSheet.classList.add('open');
+            document.body.classList.add('sheet-open');
+            // "Vista 3D" apre la vista 3D sullo stesso stop
+            document.getElementById('link3D').href = '3d/index.html#stop=' + Number(p.ID);
             startTourBtn.classList.add('hidden');
 
-            const offsetLat = window.innerWidth < 768 ? -0.004 : 0;
-            map.flyTo([lat + offsetLat, lng], 14, { duration: 0.9 });
+            flyToVisible([lat, lng], 14);
+        }
+
+        // Porta il punto al centro della parte di mappa non coperta da barra in alto e scheda.
+        // Smartphone: fascia tra la barra e la scheda. PC: zona a destra della scheda.
+        function flyToVisible(latlng, zoom) {
+            const size = map.getSize();
+            const top = document.querySelector('.top-bar').getBoundingClientRect().bottom;
+            const cs = getComputedStyle(bottomSheet);
+            let cx, cy;
+            if (window.innerWidth < 768) {
+                // altezza massima della scheda: le foto arrivano dopo e la fanno crescere
+                const sheetH = Math.max(bottomSheet.offsetHeight, parseFloat(cs.maxHeight) || 0);
+                const sheetTop = window.innerHeight - parseFloat(cs.bottom) - sheetH;
+                cx = size.x / 2;
+                cy = (top + Math.max(top + 40, sheetTop)) / 2;
+            } else {
+                const sheetRight = parseFloat(cs.left) + bottomSheet.offsetWidth;
+                cx = (sheetRight + size.x) / 2;
+                cy = (top + size.y) / 2;
+            }
+            const p = map.project(latlng, zoom).add([size.x / 2 - cx, size.y / 2 - cy]);
+            map.flyTo(map.unproject(p, zoom), zoom, { duration: 0.9 });
         }
 
         function closeCard() {
             bottomSheet.classList.remove('open');
+            document.body.classList.remove('sheet-open');
+            document.getElementById('link3D').href = '3d/index.html';
             startTourBtn.classList.remove('hidden');
             document.querySelectorAll('.custom-marker').forEach(el => el.classList.remove('selected'));
             currentIndex = -1;
@@ -794,6 +1008,26 @@
         });
 
         renderMarkers();
+
+        // Smartphone: vista iniziale con tutta l'isola (e quindi tutti gli stop) tra la barra
+        // in alto e "Esplora gli stop"; su PC resta la vista di partenza a zoom 11
+        if (!desktopQuery.matches) {
+            const topBar = document.querySelector('.top-bar').getBoundingClientRect().bottom;
+            const tourTop = document.getElementById('startTourBtn').getBoundingClientRect().top;
+            map.fitBounds([[42.715, 10.10], [42.885, 10.44]], {
+                paddingTopLeft: [10, topBar + 10],
+                paddingBottomRight: [10, window.innerHeight - tourTop + 10],
+                animate: false
+            });
+        }
+
+        // Apertura diretta di uno stop (es. index.html#stop=7)
+        const stopFromHash = location.hash.match(/stop=(\d+)/);
+        if (stopFromHash) {
+            const i = filteredFeatures.findIndex(f => Number(f.properties.ID) === Number(stopFromHash[1]));
+            if (i >= 0) openCard(i);
+        }
+
         // Apertura/chiusura Sezione Geologica
         const sectionModal = document.getElementById('sectionModal');
         document.getElementById('openSectionBtn').addEventListener('click', () => sectionModal.classList.add('open'));

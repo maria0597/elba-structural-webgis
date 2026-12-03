@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html>
+<html lang="it">
 <head>
 <meta charset="UTF-8">
-<title>elba</title>
+<title>Elba Geologica - Vista 3D</title>
 <meta name="viewport" content="width=device-width, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
 <base target="_blank">
 <link rel="stylesheet" type="text/css" href="./Qgis2threejs.css">
@@ -17,8 +17,10 @@
 <script src="./threejs/DeviceOrientationControls.js"></script>
 <script src="./mobile.js"></script>
 <style>
-    /* Nasconde AR e il menu espandibile coperto dal badge Netlify */
-    label[title="AR mode"], .expand, #layerpanel { display: none !important; }
+    /* Nasconde AR, il menu espandibile coperto dal badge Netlify, localizzazione e stop di default
+       (sostituito da "Ferma rotazione" nella barra) */
+    label[title="AR mode"], .expand, #layerpanel, #current-location, #stop-button { display: none !important; }
+    .btn-3d[hidden] { display: none; }
 
     /* Barra pulsanti stile 2D in alto a sinistra */
     .top-bar-3d {
@@ -55,6 +57,322 @@
         color: #0B4987;
         border-color: #ffffff;
     }
+
+    /* Popup al click, stile scheda della mappa 2D */
+    #popup {
+        position: fixed;
+        top: auto;
+        left: 16px;
+        bottom: 16px;
+        margin: 0;
+        width: 390px;
+        min-width: 0;
+        max-width: calc(100vw - 32px);
+        max-height: 78vh;
+        z-index: 10000;
+        background: #ffffff;
+        border-radius: 14px;
+        box-shadow: 0 6px 24px rgba(0, 0, 0, 0.3);
+        overflow: hidden;
+        flex-direction: column;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        color: #1e293b;
+    }
+    #popup.visible { display: flex !important; }
+    #closebtn {
+        position: absolute;
+        top: 14px;
+        right: 14px;
+        float: none;
+        z-index: 2;
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        border-radius: 50%;
+        background: #f1f5f9;
+        color: #475569;
+        font-size: 18px;
+        font-weight: normal;
+        line-height: 28px;
+    }
+    #closebtn:hover { background: #e2e8f0; }
+    #popupbar {
+        height: auto;
+        padding: 16px 56px 12px 18px;
+        border-bottom: 1px solid #e2e8f0;
+        border-radius: 0;
+        font-size: 15px;
+        font-weight: 700;
+        color: #0f172a;
+    }
+    #popupbar:empty { display: none; }
+    #popupbody {
+        padding: 0;
+        min-width: 0;
+        min-height: 0;
+        max-height: none;
+        overflow-y: auto;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+    }
+    #popupcontent { font-size: 13px; line-height: 1.5; }
+    #popupcontent.visible { display: flex !important; flex-direction: column; flex: 1; min-height: 0; }
+    #popupcontent > :not(.q3-card) { margin: 14px 18px; }
+
+    /* scorre solo il corpo della scheda: intestazione e pulsanti restano visibili */
+    .q3-card { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+    .q3-card .q3-body { flex: 1; min-height: 0; overflow-y: auto; }
+    .q3-head { padding: 16px 56px 10px 18px; border-bottom: 1px solid #e2e8f0; }
+    .q3-badges { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+    .q3-badge {
+        display: inline-block;
+        padding: 3px 9px;
+        border-radius: 4px;
+        background: #0B4987;
+        color: #ffffff;
+        font-size: 10px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+    }
+    .q3-day { font-size: 11px; color: #64748b; font-weight: 600; }
+    .q3-title { font-size: 17px; font-weight: 700; color: #0f172a; line-height: 1.25; }
+    .q3-sub { font-size: 12px; color: #64748b; margin-top: 2px; }
+    .q3-chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 10px 18px 0; font-size: 11px; color: #64748b; font-weight: 600; }
+    .q3-chip {
+        border: 1px solid #cbd5e1;
+        background: #ffffff;
+        color: #1e293b;
+        border-radius: 20px;
+        padding: 3px 10px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+    }
+    .q3-chip.active { background: #0B4987; border-color: #0B4987; color: #ffffff; }
+    .q3-body { padding: 14px 18px; }
+    .q3-gallery {
+        display: flex;
+        gap: 8px;
+        overflow-x: auto;
+        scroll-snap-type: x mandatory;
+        -webkit-overflow-scrolling: touch;
+        margin-bottom: 12px;
+        padding-bottom: 4px;
+    }
+    .q3-gallery img {
+        flex: 0 0 88%;
+        max-height: 200px;
+        object-fit: cover;
+        border-radius: 10px;
+        scroll-snap-align: start;
+        background: #f1f5f9;
+    }
+    .q3-gallery.single img { flex-basis: 100%; }
+    .q3-meta {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        margin-bottom: 12px;
+        padding: 10px;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+    }
+    .q3-meta.three { grid-template-columns: 1fr 1fr 1fr; }
+    .q3-meta label {
+        display: block;
+        font-size: 10px;
+        text-transform: uppercase;
+        color: #64748b;
+        font-weight: 700;
+        margin-bottom: 2px;
+    }
+    .q3-meta span { font-size: 12px; color: #1e293b; font-weight: 500; }
+    .q3-desc { font-size: 13px; line-height: 1.55; color: #334155; margin: 0; }
+    .q3-hint { font-size: 12px; color: #64748b; margin: 0; }
+    .q3-foot {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        padding: 12px 18px;
+        border-top: 1px solid #e2e8f0;
+        background: #f8fafc;
+    }
+    .q3-btn {
+        background: #0B4987;
+        color: #ffffff;
+        border: 1px solid #0B4987;
+        padding: 8px 14px;
+        border-radius: 6px;
+        font: inherit;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        text-decoration: none;
+    }
+    .q3-btn.secondary { background: #ffffff; color: #0B4987; border-color: #cbd5e1; }
+    .q3-btn.push-right { margin-left: auto; }
+
+    @media (max-width: 767px) {
+        /* scheda sospesa sopra il badge Netlify, come nella mappa 2D: sopra resta una
+           fascia di mappa in cui viene centrato il punto cliccato */
+        #popup {
+            left: 8px;
+            right: 8px;
+            bottom: 64px;
+            width: auto;
+            max-width: none;
+            max-height: 55vh;
+            border-radius: 18px;
+        }
+    }
+
+    /* Scala grafica (riferita al centro della vista), sopra il badge Netlify */
+    .scale-bar {
+        position: fixed;
+        right: 20px;
+        bottom: 80px;
+        z-index: 1000;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 7px 12px;
+        background: rgba(15, 23, 42, 0.88);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        border-radius: 8px;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+        color: #ffffff;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        font-size: 12px;
+        font-weight: 600;
+    }
+    .scale-bar[hidden] { display: none; }
+    .scale-track {
+        position: relative;
+        height: 10px;
+        border-bottom: 2px solid #ffffff;
+    }
+    .scale-track span {
+        position: absolute;
+        bottom: -2px;
+        width: 2px;
+        height: 6px;
+        background: #ffffff;
+    }
+    .scale-track span:first-child,
+    .scale-track span:last-child { height: 12px; }
+    .scale-track span:nth-child(1) { left: 0; }
+    .scale-track span:nth-child(2) { left: calc(25% - 1px); }
+    .scale-track span:nth-child(3) { left: calc(50% - 1px); }
+    .scale-track span:nth-child(4) { left: calc(75% - 1px); }
+    .scale-track span:nth-child(5) { right: 0; }
+    .scale-label { white-space: nowrap; font-variant-numeric: tabular-nums; }
+    /* Pulsanti zoom (+/-) sopra la scala, stesso stile della mappa 2D */
+    .zoom-3d {
+        position: fixed;
+        right: 20px;
+        bottom: 120px;
+        z-index: 1000;
+        display: flex;
+        flex-direction: column;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        border-radius: 8px;
+        overflow: hidden;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+        background: rgba(15, 23, 42, 0.88);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+    }
+    .zoom-3d button {
+        width: 34px;
+        height: 34px;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: #ffffff;
+        font: 600 18px/32px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        cursor: pointer;
+    }
+    .zoom-3d button + button { border-top: 1px solid rgba(255, 255, 255, 0.15); }
+    .zoom-3d button:hover,
+    .zoom-3d button:focus-visible { background: #0B4987; outline: none; }
+
+    /* smartphone: più vicini al bordo, alla stessa altezza della mappa 2D (sopra il badge Netlify) */
+    @media (max-width: 767px) {
+        .scale-bar { right: 10px; bottom: 113px; }
+        .zoom-3d { right: 10px; bottom: 153px; }
+    }
+
+    /* Legenda Carta Geologica (stessa della mappa 2D), sotto gli assi in alto a destra */
+    .geo-panel {
+        position: fixed;
+        top: 170px;
+        right: 12px;
+        z-index: 995;
+        width: 220px;
+        background: rgba(255, 255, 255, 0.95);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        border-radius: 10px;
+        padding: 12px;
+        box-shadow: 0 6px 20px rgba(0,0,0,0.3);
+        display: none;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        font-size: 11px;
+        color: #1e293b;
+    }
+    .geo-panel.visible { display: block; }
+    .geo-panel-title {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+        color: #0B4987;
+        margin-bottom: 8px;
+    }
+    .opacity-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 10px;
+        padding-bottom: 8px;
+        border-bottom: 1px solid #e2e8f0;
+    }
+    .opacity-row input { flex: 1; accent-color: #0B4987; }
+    .legend-list { display: flex; flex-direction: column; gap: 6px; }
+    .legend-item { display: flex; align-items: center; gap: 8px; }
+    .swatch {
+        width: 22px;
+        height: 14px;
+        border-radius: 3px;
+        border: 1px solid rgba(0,0,0,0.25);
+        flex-shrink: 0;
+    }
+    .sw-5 { background: linear-gradient(135deg, #f28c00 45%, #111 45%, #111 55%, #f28c00 55%); }
+    .sw-4 { background: #008f24; }
+    .sw-3 { background: #0095eb; }
+    .sw-2 { background: #f5b7b1; }
+    .sw-1 { background: #99467b; }
+    .sw-g { background: repeating-linear-gradient(0deg, #ffffff, #ffffff 2px, #333333 2px, #333333 3.5px); }
+    .legend-divider { height: 1px; background: #e2e8f0; margin: 4px 0; }
+    .fault-line { width: 22px; height: 2px; background: #111; position: relative; flex-shrink: 0; }
+    .fault-line.zuccale::after {
+        content: ''; position: absolute; top: -3px; left: 7px; width: 8px; height: 4px; background: #111;
+    }
+    .fault-line.normal::after {
+        content: ''; position: absolute; top: -2px; left: 8px; width: 6px; height: 3px; background: #111;
+    }
+    .fault-line.thrust::after {
+        content: ''; position: absolute; top: -4px; left: 8px; width: 0; height: 0;
+        border-left: 3.5px solid transparent; border-right: 3.5px solid transparent; border-bottom: 5px solid #111;
+    }
+    @media (max-width: 767px) {
+        .geo-panel { top: 160px; right: 10px; max-height: 44vh; overflow-y: auto; }
+    }
 </style>
 </head>
 <body>
@@ -71,6 +389,41 @@
     <a href="../index.html" target="_self" class="btn-3d primary">&larr; Mappa 2D</a>
     <button class="btn-3d" id="btnGeo3D" onclick="toggle3DLayer('geologica', this)">Carta Geologica</button>
     <button class="btn-3d" id="btnStop3D" onclick="toggle3DLayer('affioramenti', this)">Affioramenti</button>
+    <button class="btn-3d" id="btnOverview3D" type="button" hidden>&#10530; Vista d'insieme</button>
+    <button class="btn-3d" id="btnStopOrbit3D" type="button" hidden>&#9632; Ferma rotazione</button>
+</div>
+
+<!-- Legenda Carta Geologica -->
+<div class="geo-panel" id="geoPanel3D">
+    <div class="geo-panel-title">Legenda Geologica</div>
+    <div class="opacity-row">
+        <span>Opacità</span>
+        <input type="range" id="geoOpacity3D" min="0.1" max="1" step="0.05" value="0.75">
+    </div>
+    <div class="legend-list">
+        <div class="legend-item"><span class="swatch sw-5"></span><span>Complesso 5 (Flysch)</span></div>
+        <div class="legend-item"><span class="swatch sw-4"></span><span>Complesso 4 (Ofioliti)</span></div>
+        <div class="legend-item"><span class="swatch sw-3"></span><span>Complesso 3 (Succ. Toscana)</span></div>
+        <div class="legend-item"><span class="swatch sw-2"></span><span>Complesso 2 (Metamorfico)</span></div>
+        <div class="legend-item"><span class="swatch sw-1"></span><span>Complesso 1 (Basamento)</span></div>
+        <div class="legend-item"><span class="swatch sw-g"></span><span>G - Plutoni (M. Capanne / P. Azzurro)</span></div>
+        <div class="legend-divider"></div>
+        <div class="legend-item"><span class="fault-line zuccale"></span><span>Zuccale fault (LANF)</span></div>
+        <div class="legend-item"><span class="fault-line normal"></span><span>Normal fault</span></div>
+        <div class="legend-item"><span class="fault-line thrust"></span><span>W-dipping thrust</span></div>
+    </div>
+</div>
+
+<!-- Zoom -->
+<div class="zoom-3d">
+    <button type="button" id="zoomIn3D" title="Zoom avanti" aria-label="Zoom avanti">+</button>
+    <button type="button" id="zoomOut3D" title="Zoom indietro" aria-label="Zoom indietro">&minus;</button>
+</div>
+
+<!-- Scala grafica -->
+<div class="scale-bar" id="scaleBar3D" title="Scala riferita al centro della vista" hidden>
+    <div class="scale-track"><span></span><span></span><span></span><span></span><span></span></div>
+    <div class="scale-label"></div>
 </div>
 
 <script>
@@ -82,26 +435,622 @@
             if (lyr.properties && lyr.properties.name.toLowerCase().includes(keyword)) {
                 lyr.visible = !lyr.visible;
                 btn.classList.toggle('active', lyr.visible);
+                // con la carta geologica compaiono legenda e opacità, come nella mappa 2D
+                if (keyword === 'geologica') {
+                    if (lyr.visible) lyr.opacity = parseFloat(document.getElementById('geoOpacity3D').value);
+                    document.getElementById('geoPanel3D').classList.toggle('visible', lyr.visible);
+                }
             }
         }
     }
 
-    // Allinea lo stato dei pulsanti appena la scena 3D è caricata
-    window.addEventListener('load', () => {
-        setTimeout(() => {
-            if (!window.Q3D || !Q3D.application || !Q3D.application.scene) return;
-            const layers = Q3D.application.scene.mapLayers;
-            for (const id in layers) {
-                const name = (layers[id].properties?.name || '').toLowerCase();
-                if (name.includes('geologica') && layers[id].visible) {
-                    document.getElementById('btnGeo3D').classList.add('active');
-                }
-                if (name.includes('affioramenti') && layers[id].visible) {
-                    document.getElementById('btnStop3D').classList.add('active');
-                }
-            }
-        }, 800);
+    function geologyLayer3D() {
+        const layers = Q3D.application.scene ? Q3D.application.scene.mapLayers : {};
+        for (const id in layers) {
+            if ((layers[id].properties?.name || '').toLowerCase().includes('geologica')) return layers[id];
+        }
+        return null;
+    }
+
+    document.getElementById('geoOpacity3D').addEventListener('input', (e) => {
+        const lyr = geologyLayer3D();
+        if (lyr) lyr.opacity = parseFloat(e.target.value);
     });
+
+    // Allinea lo stato dei pulsanti alla visibilità dei layer (a scena caricata)
+    function sync3DLayerButtons() {
+        if (!window.Q3D || !Q3D.application || !Q3D.application.scene) return;
+        const layers = Q3D.application.scene.mapLayers;
+        for (const id in layers) {
+            const name = (layers[id].properties?.name || '').toLowerCase();
+            if (name.includes('geologica')) {
+                document.getElementById('btnGeo3D').classList.toggle('active', layers[id].visible);
+                document.getElementById('geoPanel3D').classList.toggle('visible', layers[id].visible);
+            }
+            if (name.includes('affioramenti')) {
+                document.getElementById('btnStop3D').classList.toggle('active', layers[id].visible);
+            }
+        }
+    }
+</script>
+
+<!-- Dati degli affioramenti (gli stessi della mappa 2D) -->
+<script src="../data/affioramenti_elba_3.js"></script>
+<script>
+/* Popup al click:
+   - stop     -> scheda dell'affioramento
+   - terreno  -> coordinate e quota
+   - misura distanza */
+(function () {
+    var app = Q3D.application, gui = Q3D.gui;
+
+    var stops = (typeof json_affioramenti_elba_3 !== 'undefined' ? json_affioramenti_elba_3.features : [])
+        .slice()
+        .sort(function (a, b) { return Number(a.properties.ID) - Number(b.properties.ID); });
+
+    // Colori dei temi (come getThemeColor in ../index.html)
+    function themeColor(tema) {
+        var t = (tema || '').toLowerCase();
+        if (t.includes('estensione')) return '#9b30a8';
+        if (t.includes('magmatismo')) return '#3da31c';
+        if (t.includes('mineralizzazioni')) return '#2ec4b6';
+        if (t.includes('subduzione')) return '#d9483b';
+        return '#0B4987';
+    }
+
+    function el(tag, cls, text) {
+        var e = document.createElement(tag);
+        if (cls) e.className = cls;
+        if (text !== undefined && text !== null) e.textContent = text;
+        return e;
+    }
+
+    function button(label, onClick, secondary) {
+        var b = el('button', 'q3-btn' + (secondary ? ' secondary' : ''), label);
+        b.type = 'button';
+        b.addEventListener('click', onClick);
+        return b;
+    }
+
+    function metaGrid(items) {
+        var grid = el('div', 'q3-meta' + (items.length === 3 ? ' three' : ''));
+        items.forEach(function (it) {
+            var cell = el('div');
+            cell.append(el('label', null, it[0]), el('span', null, it[1]));
+            grid.append(cell);
+        });
+        return grid;
+    }
+
+    // Coordinate della scena 3D -> lon/lat WGS84 + quota (m)
+    function toLonLat(worldPt) {
+        var p = app.scene.toMapCoordinates(worldPt);
+        var ll = proj4(app.scene.userData.proj).inverse([p.x, p.y]);
+        return { lon: ll[0], lat: ll[1], z: p.z };
+    }
+
+    // Distanza geodetica in metri sull'ellissoide WGS84 (formula inversa di Vincenty).
+    // La scena è in Web Mercator, che a questa latitudine allunga le distanze di ~36%.
+    function distance(p1, p2) {
+        var a = 6378137, f = 1 / 298.257223563, b = a * (1 - f), r = Math.PI / 180;
+        var L = (p2.lon - p1.lon) * r;
+        var U1 = Math.atan((1 - f) * Math.tan(p1.lat * r)), U2 = Math.atan((1 - f) * Math.tan(p2.lat * r));
+        var sinU1 = Math.sin(U1), cosU1 = Math.cos(U1), sinU2 = Math.sin(U2), cosU2 = Math.cos(U2);
+        var lambda = L, lambdaP, iter = 200;
+        var sinSigma, cosSigma, sigma, sinAlpha, cosSqAlpha, cos2SigmaM, C;
+        do {
+            var sinL = Math.sin(lambda), cosL = Math.cos(lambda);
+            sinSigma = Math.sqrt(Math.pow(cosU2 * sinL, 2) + Math.pow(cosU1 * sinU2 - sinU1 * cosU2 * cosL, 2));
+            if (sinSigma === 0) return 0;   // punti coincidenti
+            cosSigma = sinU1 * sinU2 + cosU1 * cosU2 * cosL;
+            sigma = Math.atan2(sinSigma, cosSigma);
+            sinAlpha = cosU1 * cosU2 * sinL / sinSigma;
+            cosSqAlpha = 1 - sinAlpha * sinAlpha;
+            cos2SigmaM = cosSqAlpha !== 0 ? cosSigma - 2 * sinU1 * sinU2 / cosSqAlpha : 0;
+            C = f / 16 * cosSqAlpha * (4 + f * (4 - 3 * cosSqAlpha));
+            lambdaP = lambda;
+            lambda = L + (1 - C) * f * sinAlpha *
+                (sigma + C * sinSigma * (cos2SigmaM + C * cosSigma * (-1 + 2 * cos2SigmaM * cos2SigmaM)));
+        } while (Math.abs(lambda - lambdaP) > 1e-12 && --iter > 0);
+        var uSq = cosSqAlpha * (a * a - b * b) / (b * b);
+        var A = 1 + uSq / 16384 * (4096 + uSq * (-768 + uSq * (320 - 175 * uSq)));
+        var B = uSq / 1024 * (256 + uSq * (-128 + uSq * (74 - 47 * uSq)));
+        var dSigma = B * sinSigma * (cos2SigmaM + B / 4 * (cosSigma * (-1 + 2 * cos2SigmaM * cos2SigmaM) -
+            B / 6 * cos2SigmaM * (-3 + 4 * sinSigma * sinSigma) * (-3 + 4 * cos2SigmaM * cos2SigmaM)));
+        return b * A * (sigma - dSigma);
+    }
+
+    // Stesso formato del pannello Qgis2threejs: metri, 3 decimali per le misure
+    function fmtLength(m) {
+        return (m ? m.toFixed(3) : 0) + ' m';
+    }
+
+    // Coordinate del punto cliccato come nel pannello Qgis2threejs: EPSG:3857, metri, 2 decimali
+    function coordGrid(point) {
+        var p = app.scene.toMapCoordinates(point);
+        return metaGrid([
+            ['X (EPSG:3857)', p.x.toFixed(2) + ' m'],
+            ['Y (EPSG:3857)', p.y.toFixed(2) + ' m'],
+            ['Quota', p.z.toFixed(2) + ' m']
+        ]);
+    }
+
+    function stopLonLat(f) {
+        return { lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1] };
+    }
+
+    // Stop entro ~450 m dalla sfera cliccata (le sfere vicine si sovrappongono), selezionato il più vicino
+    var GROUP_RADIUS_M = 450;
+    function stopsAt(obj) {
+        if (!stops.length) return { group: [], k: 0 };
+        var pos = toLonLat(new THREE.Vector3().setFromMatrixPosition(obj.matrixWorld));
+        var group = stops.filter(function (f) { return distance(pos, stopLonLat(f)) < GROUP_RADIUS_M; });
+        var k = 0, bestD = Infinity;
+        group.forEach(function (f, i) {
+            var d = distance(pos, stopLonLat(f));
+            if (d < bestD) { bestD = d; k = i; }
+        });
+        return { group: group, k: k };
+    }
+
+    function stopCard(group, k, point) {
+        var f = group[k], p = f.properties;
+        var card = el('div', 'q3-card');
+
+        var head = el('div', 'q3-head');
+        var badges = el('div', 'q3-badges');
+        var badge = el('span', 'q3-badge', p.Tema || 'Affioramento');
+        badge.style.background = themeColor(p.Tema);
+        badges.append(badge, el('span', 'q3-day', p.Giorno || ''));
+        head.append(
+            badges,
+            el('div', 'q3-title', p.Nome_affioramento || ('Affioramento ' + p.ID)),
+            el('div', 'q3-sub', 'Stop ' + Number(p.ID) + ' di ' + stops.length + (p.Localita ? ' · ' + p.Localita : ''))
+        );
+        card.append(head);
+
+        if (group.length > 1) {
+            var chips = el('div', 'q3-chips', 'Stop in questa zona:');
+            group.forEach(function (g, i) {
+                var c = el('button', 'q3-chip' + (i === k ? ' active' : ''), String(Number(g.properties.ID)));
+                c.type = 'button';
+                c.addEventListener('click', function () { gui.popup.show(stopCard(group, i, point)); });
+                chips.append(c);
+            });
+            card.append(chips);
+        }
+
+        var body = el('div', 'q3-body');
+        var fotos = String(p.Foto_1 || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+        if (fotos.length) {
+            var gallery = el('div', 'q3-gallery' + (fotos.length === 1 ? ' single' : ''));
+            fotos.forEach(function (file) {
+                var img = el('img');
+                img.src = '../foto/' + file;
+                img.alt = p.Nome_affioramento || 'Affioramento';
+                img.loading = 'lazy';
+                img.onerror = function () { img.style.display = 'none'; };
+                gallery.append(img);
+            });
+            body.append(gallery);
+        }
+        body.append(
+            metaGrid([['Unità Tettonica', p.Unita_Tettonica || '-'], ['Litologia', p.Litologia || '-']]),
+            el('p', 'q3-desc', p.Descrizione_breve || '')
+        );
+        if (point) {
+            var coordTitle = el('p', 'q3-hint', 'Punto cliccato');
+            coordTitle.style.margin = '12px 0 6px';
+            body.append(coordTitle, coordGrid(point));
+        }
+        card.append(body);
+
+        var foot = el('div', 'q3-foot');
+        var link = el('a', 'q3-btn push-right', 'Apri in 2D →');
+        link.href = '../index.html#stop=' + Number(p.ID);
+        link.target = '_self';   // la pagina ha <base target="_blank">
+        var c = f.geometry.coordinates;
+        foot.append(
+            button('Vista da qui', function () {
+                viewFromHere(app.scene.toWorldCoordinates({ x: c[0], y: c[1], z: 0 }, true));
+            }, true),
+            button('Orbita', function () { app.cameraAction.orbit(); }, true),
+            link
+        );
+        card.append(foot);
+        return card;
+    }
+
+    function geologyVisible() {
+        var layers = app.scene.mapLayers;
+        for (var id in layers) {
+            if ((layers[id].properties.name || '').toLowerCase().includes('geologica') && layers[id].visible) return true;
+        }
+        return false;
+    }
+
+    function terrainCard(point) {
+        var ll = toLonLat(point);
+        var card = el('div', 'q3-card');
+
+        var head = el('div', 'q3-head');
+        var badges = el('div', 'q3-badges');
+        // i due DEM coincidono: il badge segue il layer visibile
+        badges.append(el('span', 'q3-badge', geologyVisible() ? 'Carta geologica' : 'Satellite'));
+        head.append(badges, el('div', 'q3-title', 'Punto selezionato'));
+
+        // stop più vicino, per orientarsi
+        if (stops.length) {
+            var near = null, nearD = Infinity;
+            stops.forEach(function (f) {
+                var d = distance(ll, stopLonLat(f));
+                if (d < nearD) { nearD = d; near = f; }
+            });
+            head.append(el('div', 'q3-sub', 'Stop più vicino: ' + Number(near.properties.ID) + ' · ' +
+                (near.properties.Nome_affioramento || '') + ' (' + nearD.toFixed(2) + ' m)'));
+        }
+        card.append(head);
+
+        var body = el('div', 'q3-body');
+        body.append(coordGrid(point));
+        card.append(body);
+
+        var foot = el('div', 'q3-foot');
+        var clicked = point.clone();
+        foot.append(
+            button('Vista da qui', function () { viewFromHere(clicked); }, true),
+            button('Orbita', function () { app.cameraAction.orbit(); }, true),
+            button('Misura distanza', function () { app.measure.start(); }, true)
+        );
+        card.append(foot);
+        return card;
+    }
+
+    /* Camera: "Vista da qui", vista d'insieme, rotazione.
+       Più vicino di così texture (~24 m/px) e DEM (~243 m) si sgranano. */
+    var VIEW_DIST = 6000;    // distanza camera-punto (unità di scena = m)
+    var VIEW_ELEV = 20;      // inclinazione della camera sull'orizzonte (gradi)
+    var VIEW_AHEAD = 3000;   // la camera mira oltre il punto, così il punto cade nel terzo inferiore
+    var MIN_DIST = 2500;     // zoom massimo consentito con la rotellina / pinch
+    var STOP_PX = 8;         // raggio a schermo delle sfere degli stop quando ci si avvicina
+
+    var downRay = new THREE.Raycaster();
+    function groundZ(x, y) {
+        var objs = [], layers = app.scene.mapLayers;
+        for (var id in layers) {
+            if (layers[id].type == Q3D.LayerType.DEM && layers[id].visible) objs = objs.concat(layers[id].visibleObjects());
+        }
+        downRay.set(new THREE.Vector3(x, y, 1e6), new THREE.Vector3(0, 0, -1));
+        var hit = downRay.intersectObjects(objs)[0];
+        return hit ? hit.point.z : 0;
+    }
+
+    // Direzione da cui guardare il punto: centro dell'arco di mare più ampio (o la zona più bassa)
+    function viewDirection(t) {
+        var N = 24, score = [];
+        for (var k = 0; k < N; k++) {
+            var a = 2 * Math.PI * k / N, s = 0;
+            [1500, 3000, 4500].forEach(function (r) {
+                s += Math.max(0, groundZ(t.x + Math.sin(a) * r, t.y - Math.cos(a) * r));
+            });
+            score.push(s);
+        }
+        var min = Math.min.apply(null, score);
+        var low = score.map(function (s) { return s <= min + 30; });
+        var bestLen = 0, bestMid = 0;
+        if (low.every(Boolean)) {
+            bestMid = 0;   // tutto mare intorno: da sud
+        } else {
+            for (var st = 0; st < N; st++) {
+                if (!low[st] || low[(st - 1 + N) % N]) continue;   // inizio di un arco
+                var len = 0;
+                while (len < N && low[(st + len) % N]) len++;
+                if (len > bestLen) { bestLen = len; bestMid = st + (len - 1) / 2; }
+            }
+        }
+        var a = 2 * Math.PI * bestMid / N;
+        return { x: Math.sin(a), y: -Math.cos(a) };
+    }
+
+    var flight = null;
+    function flyTo(toPos, toTarget, ms, noArc) {
+        if (app.controls.autoRotate) app.setRotateAnimationMode(false);
+        if (flight) cancelAnimationFrame(flight);
+        var fromPos = app.camera.position.clone(), fromTarget = app.controls.target.clone();
+        // leggero arco per non "strisciare" sul rilievo (non serve per lo zoom)
+        var lift = noArc ? 0 : fromPos.distanceTo(toPos) * 0.12;
+        var t0 = performance.now();
+        // i controlli restano attivi: disattivarli durante un click lascerebbe OrbitControls
+        // "agganciato" al mouse (ignora il rilascio del pulsante). Se si tocca la vista durante
+        // l'animazione, l'animazione si interrompe (vedi stopFlight in setupCamera3D).
+        (function step(now) {
+            var k = Math.min(1, (now - t0) / ms);
+            var e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;   // easeInOutCubic
+            app.camera.position.lerpVectors(fromPos, toPos, e);
+            app.camera.position.z += Math.sin(Math.PI * e) * lift;
+            app.controls.target.lerpVectors(fromTarget, toTarget, e);
+            app.camera.lookAt(app.controls.target);
+            app.controls.update();
+            app.render(true);
+            if (k < 1) {
+                flight = requestAnimationFrame(step);
+            } else {
+                flight = null;
+                updateOverviewButton();
+            }
+        })(t0);
+    }
+
+    function stopFlight() {
+        if (flight === null) return;
+        cancelAnimationFrame(flight);
+        flight = null;
+        updateOverviewButton();
+    }
+
+    function viewFromHere(point) {
+        var t = new THREE.Vector3(point.x, point.y, groundZ(point.x, point.y));
+        var dir = viewDirection(t);
+        var th = VIEW_ELEV * Math.PI / 180;
+        // su schermi verticali ci si allontana un po'
+        var f = Math.max(1, Math.sqrt(1.5 / app.camera.aspect));
+        var dist = VIEW_DIST * f, ahead = VIEW_AHEAD * f;
+        var pos = new THREE.Vector3(
+            t.x + dir.x * dist * Math.cos(th),
+            t.y + dir.y * dist * Math.cos(th),
+            t.z + dist * Math.sin(th));
+        pos.z = Math.max(pos.z, groundZ(pos.x, pos.y) + 800);   // mai dentro una montagna
+        var look = new THREE.Vector3(t.x - dir.x * ahead, t.y - dir.y * ahead, t.z);
+        app.cleanView();
+        flyTo(pos, look, 1600);
+    }
+
+    function goOverview() {
+        app.cleanView();
+        flyTo(app.controls.position0.clone(), app.controls.target0.clone(), 1400);
+    }
+
+    function updateOverviewButton() {
+        var c = app.controls;
+        if (!c || !c.position0) return;
+        var ov = c.position0.distanceTo(c.target0);
+        var away = app.camera.position.distanceTo(c.position0) > ov * 0.02 ||
+                   c.target.distanceTo(c.target0) > ov * 0.02;
+        document.getElementById('btnOverview3D').hidden = !away;
+    }
+
+    // Sfere degli stop a dimensione costante sullo schermo (max raggio esportato, 425 m)
+    var stopMeshes = [];
+    function getStopMeshes() {
+        if (stopMeshes.length || !app.scene) return stopMeshes;
+        var layers = app.scene.mapLayers;
+        for (var id in layers) {
+            if (layers[id].type != Q3D.LayerType.Point) continue;
+            layers[id].objectGroup.traverse(function (o) {
+                if (!o.isMesh) return;
+                if (o.userData.r0 === undefined) o.userData.r0 = o.scale.x;
+                stopMeshes.push(o);
+            });
+        }
+        return stopMeshes;
+    }
+    var baseRender = app.render;
+    app.render = function (immediate) {
+        if (immediate && app.controls && app.controls.target) {
+            var d = app.camera.position.distanceTo(app.controls.target);
+            var mPerPx = 2 * d * Math.tan(app.camera.fov * Math.PI / 360) / app.height;
+            // scene.autoUpdate è false: matrici aggiornate a mano
+            getStopMeshes().forEach(function (m) {
+                m.scale.setScalar(Math.min(m.userData.r0, mPerPx * STOP_PX));
+                m.updateMatrixWorld(true);
+            });
+            var hl = app.highlightObject;   // copia evidenziata dello stop selezionato
+            if (hl && hl.userData.r0 !== undefined) {
+                hl.scale.setScalar(Math.min(hl.userData.r0, mPerPx * STOP_PX) * 1.01);
+                hl.updateMatrixWorld(true);
+            }
+        }
+        var result = baseRender.apply(this, arguments);
+        if (immediate) updateScale3D();
+        return result;
+    };
+
+    // Scala grafica riferita al centro della vista: due punti a ±50 px dal centro, alla
+    // profondità del target, convertiti in lat/lon e misurati con Vincenty
+    var scaleEl = document.getElementById('scaleBar3D');
+    function updateScale3D() {
+        if (!scaleEl || !app.scene || !app.scene.userData.proj || !app.controls || !app.controls.target) return;
+        var t = app.controls.target;
+        var worldPerPx = 2 * app.camera.position.distanceTo(t) * Math.tan(app.camera.fov * Math.PI / 360) / app.height;
+        var right = new THREE.Vector3().setFromMatrixColumn(app.camera.matrixWorld, 0).normalize();
+        var half = 50;
+        var p1 = toLonLat(t.clone().addScaledVector(right, -worldPerPx * half));
+        var p2 = toLonLat(t.clone().addScaledVector(right, worldPerPx * half));
+        var mPerPx = distance(p1, p2) / (2 * half);
+        if (!(mPerPx > 0)) return;
+        // lunghezza "tonda" (1, 2, 5 × 10^n); m fino a 999, poi km
+        var maxPx = window.innerWidth >= 768 ? 120 : 90;
+        var maxMeters = mPerPx * maxPx;
+        var pow = Math.pow(10, Math.floor(Math.log10(maxMeters)));
+        var nice = [5, 2, 1].map(function (k) { return k * pow; }).find(function (v) { return v <= maxMeters; }) || pow;
+        scaleEl.querySelector('.scale-track').style.width = Math.round(nice / mPerPx) + 'px';
+        scaleEl.querySelector('.scale-label').textContent = nice >= 1000 ? (nice / 1000) + ' km' : nice + ' m';
+        scaleEl.hidden = false;
+    }
+
+    // Pulsante "Ferma rotazione" nella barra in alto
+    var baseSetRotate = app.setRotateAnimationMode;
+    app.setRotateAnimationMode = function (enabled) {
+        baseSetRotate(enabled);
+        document.getElementById('btnStopOrbit3D').hidden = !enabled;
+        updateOverviewButton();
+    };
+
+    // A scena caricata
+    // Inquadratura iniziale: isola vista da sud, inclinata, a una distanza che la fa
+    // riempire lo schermo (anche su smartphone). È anche la "Vista d'insieme".
+    var START_ELEV = 45;                                   // inclinazione sull'orizzonte (gradi)
+    var ELBA_SW = { lon: 10.10, lat: 42.715 }, ELBA_NE = { lon: 10.44, lat: 42.885 };
+    function startView() {
+        var sw = app.scene.toWorldCoordinates({ x: ELBA_SW.lon, y: ELBA_SW.lat, z: 0 }, true);
+        var ne = app.scene.toWorldCoordinates({ x: ELBA_NE.lon, y: ELBA_NE.lat, z: 0 }, true);
+        var target = new THREE.Vector3((sw.x + ne.x) / 2, (sw.y + ne.y) / 2, 0);
+        var corners = [[sw.x, sw.y], [ne.x, sw.y], [sw.x, ne.y], [ne.x, ne.y]].map(function (c) {
+            return new THREE.Vector3(c[0], c[1], 0);
+        });
+        var th = START_ELEV * Math.PI / 180, v = new THREE.Vector3();
+        // ci si allontana finché i quattro angoli dell'isola stanno nello schermo (con margine)
+        var dist = (ne.x - sw.x) / 4;
+        for (var i = 0; i < 60; i++) {
+            app.camera.position.set(target.x, target.y - dist * Math.cos(th), target.z + dist * Math.sin(th));
+            app.camera.lookAt(target);
+            app.camera.updateMatrixWorld();
+            var fits = corners.every(function (c) {
+                v.copy(c).project(app.camera);
+                return Math.abs(v.x) < 0.94 && Math.abs(v.y) < 0.86;
+            });
+            if (fits) break;
+            dist *= 1.06;
+        }
+        app.controls.target.copy(target);
+        app.controls.update();
+        app.controls.saveState();
+        app.render();
+    }
+
+    window.setupCamera3D = function () {
+        // se l'URL contiene già una posizione della camera (#cx=...), la si rispetta
+        if (!('cx' in app.urlParams)) startView();
+        app.controls.minDistance = MIN_DIST;
+        app.controls.maxPolarAngle = 85 * Math.PI / 180;   // niente viste da sotto l'orizzonte
+        app.controls.addEventListener('change', updateOverviewButton);
+        // se si trascina, si ruota o si fa zoom durante un'animazione, l'animazione si ferma
+        app.controls.addEventListener('start', stopFlight);
+        document.getElementById('btnOverview3D').addEventListener('click', goOverview);
+        document.getElementById('btnStopOrbit3D').addEventListener('click', function () {
+            app.setRotateAnimationMode(false);
+        });
+        // +/-: avvicina o allontana la camera dal centro della vista, entro i limiti dello zoom
+        function dolly(factor) {
+            var t = app.controls.target.clone();
+            var offset = app.camera.position.clone().sub(t);
+            var maxDist = app.controls.position0.distanceTo(app.controls.target0) * 2;
+            var d = Math.min(maxDist, Math.max(MIN_DIST, offset.length() * factor));
+            flyTo(t.clone().add(offset.setLength(d)), t, 350, true);
+        }
+        document.getElementById('zoomIn3D').addEventListener('click', function () { dolly(0.6); });
+        document.getElementById('zoomOut3D').addEventListener('click', function () { dolly(1 / 0.6); });
+    };
+
+    // A scena caricata del tutto (sfere e rilievo presenti)
+    window.onScene3DReady = function () {
+        // Sfere degli stop con gli stessi colori dei temi della mappa 2D
+        getStopMeshes().forEach(function (m) {
+            var pos = toLonLat(new THREE.Vector3().setFromMatrixPosition(m.matrixWorld));
+            var best = null, bestD = Infinity;
+            stops.forEach(function (f) {
+                var d = distance(pos, stopLonLat(f));
+                if (d < bestD) { bestD = d; best = f; }
+            });
+            if (best) {
+                m.material = m.material.clone();
+                m.material.color.set(themeColor(best.properties.Tema));
+            }
+        });
+        app.render();
+
+        // Apertura diretta di uno stop (es. 3d/index.html#stop=7, usato dalla mappa 2D)
+        var id = Number(app.urlParams.stop);
+        var f = stops.find(function (s) { return Number(s.properties.ID) === id; });
+        if (f) {
+            var c = f.geometry.coordinates, ref = stopLonLat(f);
+            var group = stops.filter(function (g) { return distance(ref, stopLonLat(g)) < GROUP_RADIUS_M; });
+            var w = app.scene.toWorldCoordinates({ x: c[0], y: c[1], z: 0 }, true);
+            viewFromHere(w);
+            setTimeout(function () {
+                gui.popup.show(stopCard(group, group.indexOf(f)));
+                centerInFreeArea(new THREE.Vector3(w.x, w.y, groundZ(w.x, w.y)));
+            }, 1700);
+        }
+    };
+
+    // Porta il punto al centro della parte di vista non coperta da barra in alto e scheda
+    // (come nella mappa 2D). Smartphone: fascia tra la barra e la scheda. PC: zona a destra
+    // della scheda. La camera scorre parallela a sé stessa: inclinazione e distanza non cambiano.
+    function centerInFreeArea(p) {
+        var W = window.innerWidth, H = window.innerHeight;
+        // altezza della barra in alto come sarà dopo lo spostamento, con "Vista d'insieme" visibile
+        var ovBtn = document.getElementById('btnOverview3D'), wasHidden = ovBtn.hidden;
+        ovBtn.hidden = false;
+        var top = document.querySelector('.top-bar-3d').getBoundingClientRect().bottom;
+        ovBtn.hidden = wasHidden;
+        var popup = document.getElementById('popup'), cs = getComputedStyle(popup);
+        var cx, cy;
+        if (W < 768) {
+            // altezza massima della scheda: le foto arrivano dopo e la fanno crescere
+            var h = Math.max(popup.offsetHeight, parseFloat(cs.maxHeight) || 0);
+            var popTop = H - parseFloat(cs.bottom) - h;
+            cx = W / 2;
+            cy = (top + Math.max(top + 40, popTop)) / 2;
+        } else {
+            cx = (popup.getBoundingClientRect().right + W) / 2;
+            cy = (top + H) / 2;
+        }
+        var ndcX = cx / W * 2 - 1, ndcY = 1 - cy / H * 2;
+        app.camera.updateMatrixWorld();
+        var v = p.clone().project(app.camera);
+        var dir = new THREE.Vector3();
+        app.camera.getWorldDirection(dir);
+        var depth = p.clone().sub(app.camera.position).dot(dir);
+        var halfH = depth * Math.tan(app.camera.fov * Math.PI / 360), halfW = halfH * app.camera.aspect;
+        var right = new THREE.Vector3().setFromMatrixColumn(app.camera.matrixWorld, 0);
+        var up = new THREE.Vector3().setFromMatrixColumn(app.camera.matrixWorld, 1);
+        var delta = right.multiplyScalar((v.x - ndcX) * halfW).add(up.multiplyScalar((v.y - ndcY) * halfH));
+        if (delta.length() < 1) return;
+        flyTo(app.camera.position.clone().add(delta), app.controls.target.clone().add(delta), 600, true);
+    }
+
+    gui.showQueryResult = function (point, layer, obj) {
+        var hit = (layer && layer.type == Q3D.LayerType.Point) ? stopsAt(obj) : { group: [] };
+        gui.popup.show(hit.group.length ? stopCard(hit.group, hit.k, point.clone()) : terrainCard(point));
+        // stop: centro della sfera; terreno: punto cliccato
+        centerInFreeArea(hit.group.length ? new THREE.Vector3().setFromMatrixPosition(obj.matrixWorld) : point.clone());
+    };
+
+    // Risultato della misura
+    app.measure.showResult = function () {
+        var pts = this.markerGroup.children.map(function (m) { return toLonLat(m.position); });
+        var total = 0, horiz = 0;
+        for (var i = 1; i < pts.length; i++) {
+            var d = distance(pts[i - 1], pts[i]), dz = pts[i].z - pts[i - 1].z;
+            horiz += d;
+            total += Math.sqrt(d * d + dz * dz);
+        }
+        var dzTot = pts.length > 1 ? pts[pts.length - 1].z - pts[0].z : 0;
+
+        var card = el('div', 'q3-card');
+        var head = el('div', 'q3-head');
+        head.append(el('div', 'q3-title', 'Misura distanza'));
+        card.append(head);
+
+        var body = el('div', 'q3-body');
+        body.append(
+            metaGrid([
+                ['Distanza totale', fmtLength(total)],
+                ['Distanza orizzontale', fmtLength(horiz)],
+                ['Dislivello', fmtLength(dzTot)]
+            ]),
+            el('p', 'q3-hint', 'Dislivello tra punto iniziale e finale. Clicca sul terreno per aggiungere punti; tasto destro per togliere l\'ultimo.')
+        );
+        card.append(body);
+
+        var foot = el('div', 'q3-foot');
+        foot.append(button('Fine', function () { app.cleanView(); }));
+        card.append(foot);
+
+        gui.popup.show(card);
+    };
+})();
 </script>
 
 <label class="switch" title="AR mode">
@@ -222,6 +1171,8 @@
 <script>
 Q3D.Config.bgColor = 0x485d94;
 Q3D.Config.AR.MND = 0.0;
+// filtro anisotropico al massimo (terreno più nitido nelle viste oblique)
+Q3D.Config.texture.anisotropy = 0;
 
 var container = document.getElementById("view"),
     app = Q3D.application,
@@ -234,6 +1185,8 @@ init();                       // initialization for mobile template (in mobile.j
 app.loadSceneFile("./data/index/scene.json", function (scene) {
   // scene file has been loaded
   app.start();
+  sync3DLayerButtons();
+  setupCamera3D();
 
   if ("AR" in app.urlParams) {
     document.getElementById("ar-checkbox").checked = true;
@@ -242,7 +1195,7 @@ app.loadSceneFile("./data/index/scene.json", function (scene) {
   }
 }, function (scene) {
   // all associated files have been loaded
-
+  onScene3DReady();
 });
 </script>
 </body>
