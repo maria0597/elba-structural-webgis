@@ -46,8 +46,16 @@ An interactive, mobile-first WebGIS and 3D terrain viewer built to document 20 k
 
 - **GIS & Data Processing:** QGIS, GDAL (Thin Plate Spline georeferencing & raster conversion), `qgis2web` (GeoJSON/JS data export), `Qgis2threejs` (multi-material 3D WebGL scene).
 - **Frontend:** Vanilla HTML5, CSS3 (responsive mobile layout, CSS scroll-snap galleries), JavaScript (ES6, Vincenty WGS84 geodesic math).
-- **Mapping & 3D:** Leaflet.js, Three.js (via `Qgis2threejs`), Proj4js, Google Satellite basemap.
+* **Mapping & 3D:** Leaflet.js, Three.js (via `Qgis2threejs`), Proj4js.
 - **Deployment:** Netlify (continuous deployment via GitHub).
+
+---
+
+## Data & Cartography References
+
+* **Geological Map Overlay:** Digitized and georeferenced from the educational map provided by the course professor (*Geologia e Laboratorio II*, Sapienza University of Rome), based on the classic 5-Complex tectonic framework of Elba Island (*Trevisan, 1950; Barberi et al., 1969; Pandeli et al., 2013*).
+* **Field Data:** Structural measurements, outcrop descriptions, and field photographs recorded during the October 2026 geological field camp.
+* **Basemap & Elevation:** Google Satellite imagery (2D/3D) and digital elevation model (DEM) processed in QGIS.
 
 ---
 
@@ -66,3 +74,4 @@ An interactive, mobile-first WebGIS and 3D terrain viewer built to document 20 k
 ├── foto/                          # Outcrop field photographs and structural close-ups
 └── 3d/
     └── index.html                 # Customized Qgis2threejs 3D viewer with HUD, cards & geodesic tools
+
